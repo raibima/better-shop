@@ -6,6 +6,39 @@ import { KeywordJudge } from '../src/judges/keyword.js';
 import { createJudgeFromEnv } from '../src/judges/index.js';
 import { parseJudgeRequest, ValidationError, LIMITS } from '../src/validate.js';
 import { handleJudge } from '../src/handler.js';
+import { CachedJudge, cacheKey, type KeyValueCache } from '../src/judges/cached.js';
+import type { Item, RelevanceJudge, Verdict } from '../src/types.js';
+
+const JSON_HEADERS = { 'content-type': 'application/json' };
+
+function memoryCache(): KeyValueCache & { data: Map<string, unknown>; ttls: number[] } {
+  const data = new Map<string, unknown>();
+  const ttls: number[] = [];
+  return {
+    data,
+    ttls,
+    async get(k) {
+      return data.has(k) ? data.get(k)! : null;
+    },
+    async set(k, v, o) {
+      data.set(k, v);
+      ttls.push(o?.ttl ?? -1);
+    },
+  };
+}
+
+/** A judge that counts the items it receives. */
+function countingJudge(verdict: (item: Item) => Verdict): RelevanceJudge & { seen: string[] } {
+  const seen: string[] = [];
+  return {
+    name: 'counting',
+    seen,
+    async judge(_q, items) {
+      seen.push(...items.map((i) => i.id));
+      return items.map(verdict);
+    },
+  };
+}
 
 /** A fake decision model. It returns P(relevant) = 0.9 when the title has "laptop", else 0.1. */
 function fakeModel(calls: unknown[] = [], failOn?: string): Experimental_DecisionModel {
@@ -111,6 +144,9 @@ test('parseJudgeRequest validates, trims, clips and removes duplicate IDs', () =
   assert.throws(() => parseJudgeRequest({ query: '', items: [] }), ValidationError);
   assert.throws(() => parseJudgeRequest({ query: 'x', items: 'no' }), ValidationError);
   assert.throws(() => parseJudgeRequest({ query: 'x', items: [{ id: 'a' }] }), ValidationError);
+  assert.throws(() => parseJudgeRequest({ query: 'q'.repeat(LIMITS.maxQueryLength + 1), items: [] }), ValidationError);
+  assert.throws(() => parseJudgeRequest({ query: 'x', items: [{ id: 'i'.repeat(LIMITS.maxIdLength + 1), title: 't' }] }), ValidationError);
+  assert.throws(() => parseJudgeRequest({ query: 'x', items: [{ id: 5, title: 't' }] }), ValidationError);
   const tooMany = Array.from({ length: LIMITS.maxItems + 1 }, (_, i) => ({ id: String(i), title: 't' }));
   assert.throws(() => parseJudgeRequest({ query: 'x', items: tooMany }), ValidationError);
 });
@@ -118,6 +154,7 @@ test('parseJudgeRequest validates, trims, clips and removes duplicate IDs', () =
 test('handleJudge returns verdicts with CORS headers', async () => {
   const req = new Request('http://x/api/judge', {
     method: 'POST',
+    headers: JSON_HEADERS,
     body: JSON.stringify({ query: 'laptop', items }),
   });
   const res = await handleJudge(req, new DecisionModelJudge({ model: fakeModel() }));
@@ -129,11 +166,84 @@ test('handleJudge returns verdicts with CORS headers', async () => {
 });
 
 test('handleJudge returns 400 for bad input', async () => {
-  const bad = await handleJudge(new Request('http://x', { method: 'POST', body: '{' }), new KeywordJudge());
+  const bad = await handleJudge(new Request('http://x', { method: 'POST', headers: JSON_HEADERS, body: '{' }), new KeywordJudge());
   assert.equal(bad.status, 400);
   const invalid = await handleJudge(
-    new Request('http://x', { method: 'POST', body: JSON.stringify({ query: 'x' }) }),
+    new Request('http://x', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ query: 'x' }) }),
     new KeywordJudge(),
   );
   assert.equal(invalid.status, 400);
+});
+
+test('handleJudge rejects a wrong content type and a large body', async () => {
+  const judge = new KeywordJudge();
+  const noType = await handleJudge(new Request('http://x', { method: 'POST', body: '{}' }), judge);
+  assert.equal(noType.status, 415);
+  const big = JSON.stringify({ query: 'x', items: [{ id: 'a', title: 'y'.repeat(LIMITS.maxBodyBytes) }] });
+  const tooBig = await handleJudge(new Request('http://x', { method: 'POST', headers: JSON_HEADERS, body: big }), judge);
+  assert.equal(tooBig.status, 413);
+});
+
+test('a budget-exceeded model error fails open', async () => {
+  const model = {
+    specificationVersion: 'v4',
+    provider: 'fake',
+    modelId: 'fake',
+    supportedQuestionTypes: ['boolean'],
+    async doDecide() {
+      throw new Error('AI Gateway budget exceeded');
+    },
+  } as unknown as Experimental_DecisionModel;
+  const verdicts = await new DecisionModelJudge({ model }).judge('laptop', items);
+  assert.ok(verdicts.every((v) => v.relevant && v.probability === null && /budget/.test(v.error!)));
+});
+
+test('CachedJudge calls the model only for items with no cached verdict', async () => {
+  const cache = memoryCache();
+  const inner = countingJudge((i) => ({ id: i.id, relevant: i.title.includes('Laptop'), probability: 0.7 }));
+  const judge = new CachedJudge(inner, cache, 3600);
+
+  const first = await judge.judge('Laptop', items);
+  assert.deepEqual(inner.seen, ['a', 'b', 'c']);
+  assert.equal(cache.data.size, 3);
+  assert.deepEqual(cache.ttls, [3600, 3600, 3600]);
+
+  // Same query (other case and spaces), one new item: only the new item goes to the model.
+  const more = [...items, { id: 'd', title: 'Laptop Acer' }];
+  const second = await judge.judge('  laptop ', more);
+  assert.deepEqual(inner.seen, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(second.slice(0, 3), first);
+  assert.deepEqual(second.map((v) => v.id), ['a', 'b', 'c', 'd']);
+});
+
+test('CachedJudge does not cache failures, and the key depends on the item content', async () => {
+  const cache = memoryCache();
+  const inner = countingJudge((i) => ({ id: i.id, relevant: true, probability: null, error: 'down' }));
+  const judge = new CachedJudge(inner, cache, 60);
+  await judge.judge('q', items);
+  assert.equal(cache.data.size, 0);
+
+  // A client cannot change the cached verdict of a product by sending its ID with another title.
+  assert.notEqual(cacheKey('m', 'q', { id: 'a', title: 'Laptop' }), cacheKey('m', 'q', { id: 'a', title: 'Spam' }));
+  assert.equal(cacheKey('m', 'Q  x', { id: 'a', title: 'T' }), cacheKey('m', 'q x', { id: 'b', title: 'T' }));
+  assert.notEqual(cacheKey('m1', 'q', { id: 'a', title: 'T' }), cacheKey('m2', 'q', { id: 'a', title: 'T' }));
+});
+
+test('CachedJudge still works when the cache fails', async () => {
+  const broken: KeyValueCache = {
+    async get() {
+      throw new Error('cache down');
+    },
+    async set() {
+      throw new Error('cache down');
+    },
+  };
+  const inner = countingJudge((i) => ({ id: i.id, relevant: true, probability: 0.9 }));
+  const verdicts = await new CachedJudge(inner, broken, 60).judge('q', items);
+  assert.equal(verdicts.length, 3);
+});
+
+test('createJudgeFromEnv wraps the judge with the cache unless VERDICT_CACHE_TTL is 0', () => {
+  assert.ok(createJudgeFromEnv({}, memoryCache()) instanceof CachedJudge);
+  assert.ok(!(createJudgeFromEnv({ VERDICT_CACHE_TTL: '0' }) instanceof CachedJudge));
 });

@@ -52,6 +52,7 @@ shopee.co.id search page
    - `RELEVANCE_THRESHOLD` (default `0.5`)
    - `JUDGE_CONCURRENCY` (default `10`)
    - `JUDGE_PROVIDER` (`decision` by default; `keyword` is an offline judge for tests)
+   - `VERDICT_CACHE_TTL` (default `259200`, 3 days; `0` turns the backend cache off)
 6. Open `https://<your-project>.vercel.app/api/health` (production: `https://better-shop.vercel.app/api/health`). It must show `{"ok":true,"judge":"typesafe-ai/jev"}`.
 
 With the Vercel CLI, you can do the same:
@@ -120,7 +121,9 @@ Response:
 { "model": "typesafe-ai/jev", "verdicts": [{ "id": "111.1001", "relevant": true, "probability": 0.93 }] }
 ```
 
-Limits: max 60 items for each request, title max 300 characters, details max 500 characters.
+Limits: body max 64 KB, `Content-Type: application/json`, max 60 items, query max 100 characters,
+item ID max 40 characters (requests over these limits get HTTP 400, 413 or 415). Titles over 200 characters,
+prices over 40 and details over 300 are cut.
 
 ## Known limits of this POC
 
@@ -128,15 +131,23 @@ Limits: max 60 items for each request, title max 300 characters, details max 500
   (`*-raibima-putras-projects.vercel.app`) for the extension. `https://better-shop.vercel.app` is not blocked.
 - **AI Gateway credit.** The AI Gateway free tier cannot use Jev. Add credit in Vercel > AI Gateway.
 
-- **No auth.** Anyone who knows the backend URL can call it and use your AI Gateway credits.
-  Before you share the URL, add auth or rate limits (for example, Vercel Firewall rate limits).
+- **No auth.** Anyone who knows the backend URL can call it. These steps limit the damage:
+  - An AI Gateway budget on the project ($5 each month). When the budget is used up, model calls fail and the
+    backend fails open (all results stay visible).
+  - A Vercel WAF rate limit on `/api/judge`: 30 requests each minute for each IP (HTTP 429 above the limit).
+    Set it in the Vercel dashboard: Project > Firewall > Configure > New Rule.
+  - Strict input rules (see API above).
+  - A backend verdict cache (below).
 - **Shopee page structure.** Shopee changes its HTML often and uses generated class names. The extension
   finds cards by their product link pattern (`-i.<shop>.<item>` or `/product/<shop>/<item>`), not by
   class names. If Shopee changes the link pattern, update `extension/src/extract.js`.
   The extraction was checked on the live search page on 2026-12-08 (35 cards read from `?keyword=laptop`).
 - **Cost and speed.** The backend makes one model call for each product card (Jev reads one state as one input).
   A page of 60 results is 60 calls, run in parallel (10 at a time by default).
-- **Cache in the extension only.** The extension saves verdicts in `chrome.storage.local` for 7 days
+- **Cache in the extension.** The extension saves verdicts in `chrome.storage.local` for 7 days
   (key: search query + item ID, max 5,000 entries; the oldest go first). It sends only the items with no saved
   verdict to the backend. Failed verdicts are not saved. To clear the cache, use **Clear cache** on the settings page.
-  The backend has no cache.
+- **Cache on the backend.** The backend saves verdicts in the Vercel Runtime Cache for 3 days (`VERDICT_CACHE_TTL`).
+  The key is a hash of the model, the normalized query and the item content (title, price, details), so a client
+  cannot change the verdict of a product by sending its ID with a different title. Each Vercel region has its own
+  cache. Failed verdicts are not saved.

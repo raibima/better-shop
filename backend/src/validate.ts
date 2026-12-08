@@ -1,12 +1,18 @@
 import type { Item } from './types.js';
 
+/**
+ * Input rules. They limit how much model work one request can cause.
+ * A request over a hard limit (body size, item count, query length, ID length) is rejected.
+ * Long text fields (title, price, details) are cut to their limit, because real Shopee cards can be long.
+ */
 export const LIMITS = {
+  maxBodyBytes: 64 * 1024,
   maxItems: 60,
-  maxQueryLength: 200,
-  maxIdLength: 100,
-  maxTitleLength: 300,
-  maxPriceLength: 60,
-  maxDetailsLength: 500,
+  maxQueryLength: 100,
+  maxIdLength: 40,
+  maxTitleLength: 200,
+  maxPriceLength: 40,
+  maxDetailsLength: 300,
 } as const;
 
 export interface JudgeRequest {
@@ -27,8 +33,11 @@ export function parseJudgeRequest(body: unknown): JudgeRequest {
   }
   const { query, items } = body as Record<string, unknown>;
 
-  const cleanQuery = clip(query, LIMITS.maxQueryLength);
-  if (!cleanQuery) throw new ValidationError('"query" must be a non-empty string.');
+  if (typeof query !== 'string' || !query.trim()) throw new ValidationError('"query" must be a non-empty string.');
+  if (query.trim().length > LIMITS.maxQueryLength) {
+    throw new ValidationError(`"query" can have a maximum of ${LIMITS.maxQueryLength} characters.`);
+  }
+  const cleanQuery = query.trim();
 
   if (!Array.isArray(items)) throw new ValidationError('"items" must be an array.');
   if (items.length > LIMITS.maxItems) {
@@ -42,7 +51,10 @@ export function parseJudgeRequest(body: unknown): JudgeRequest {
       throw new ValidationError('Each item must be an object.');
     }
     const r = raw as Record<string, unknown>;
-    const id = clip(r.id, LIMITS.maxIdLength);
+    if (typeof r.id !== 'string' || r.id.trim().length > LIMITS.maxIdLength) {
+      throw new ValidationError(`Each item "id" must be a string with a maximum of ${LIMITS.maxIdLength} characters.`);
+    }
+    const id = r.id.trim();
     const title = clip(r.title, LIMITS.maxTitleLength);
     if (!id || !title) throw new ValidationError('Each item must have a non-empty "id" and "title".');
     if (seen.has(id)) continue;
