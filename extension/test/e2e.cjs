@@ -39,7 +39,7 @@ const path = require('node:path');
   // Wait until all 4 cards (3 at load, 1 added later) have a verdict.
   await page.waitForFunction(() => document.querySelectorAll('[data-bettershop]').length === 4, null, { timeout: 15000 });
   const state = await page.$$eval('li', (lis) =>
-    lis.map((li) => ({ text: li.innerText.split('\n')[0], verdict: li.dataset.bettershop, dimmed: li.classList.contains('bettershop-dim') })),
+    lis.map((li) => ({ text: li.innerText.split('\n')[0], verdict: li.dataset.bettershop, dimmed: li.dataset.bettershopAction === 'dim' })),
   );
   const badge = await page.textContent('#bettershop-badge span');
   console.log(JSON.stringify({ state, badge }, null, 2));
@@ -52,8 +52,32 @@ const path = require('node:path');
 
   // "Show all" removes the dim.
   await page.click('#bettershop-badge button');
-  const dimmedAfter = await page.$$eval('.bettershop-dim', (els) => els.length);
+  const dimmedAfter = await page.$$eval('[data-bettershop-action="dim"]', (els) => els.length);
   ok = ok && dimmedAfter === 0;
+  await page.click('#bettershop-badge button'); // Filter again.
+
+  // Shopee (React) can write className again. The dim must stay.
+  await page.$$eval('li', (lis) => lis.forEach((li) => (li.className = 'shopee-search-item-result__item')));
+  await page.waitForTimeout(300);
+  const dimmedAfterRerender = await page.$$eval('[data-bettershop-action="dim"]', (els) =>
+    els.filter((el) => getComputedStyle(el).opacity === '0.25').length,
+  );
+  ok = ok && dimmedAfterRerender === 2;
+
+  // Go to result page 2 in the same tab (single-page app). The badge must count only page 2 cards.
+  await page.evaluate(() => {
+    history.pushState({}, '', '/search?keyword=laptop&page=1');
+    document.getElementById('results').innerHTML =
+      '<li class="shopee-search-item-result__item"><a href="/Laptop-HP-14-i.555.5005"><div>Laptop HP 14 inch</div><div>Rp5.000.000</div></a></li>' +
+      '<li class="shopee-search-item-result__item"><a href="/Botol-Minum-i.666.6006"><div>Botol Minum 1 Liter</div><div>Rp20.000</div></a></li>';
+  });
+  await page.waitForFunction(() => document.querySelectorAll('[data-bettershop]').length === 2, null, { timeout: 15000 });
+  await page.waitForFunction(() => !document.querySelector('#bettershop-badge span').textContent.includes('checking'), null, { timeout: 15000 });
+  const badge2 = await page.textContent('#bettershop-badge span');
+  const dimmedPage2 = await page.$$eval('[data-bettershop-action="dim"]', (els) => els.length);
+  console.log({ dimmedAfterRerender, badge2, dimmedPage2 });
+  ok = ok && badge2 === 'BetterShop: 1 of 2 not relevant' && dimmedPage2 === 1;
+
   await page.screenshot({ path: path.join(os.tmpdir(), 'bettershop-e2e.png') });
 
   await context.close();
