@@ -39,5 +39,11 @@ async function save() {
   setTimeout(() => (status.textContent = ''), 2000);
 }
 
+async function clearCache() {
+  const res = await chrome.runtime.sendMessage({ type: 'bettershop:clear-cache' });
+  $('cacheStatus').textContent = res && res.ok ? ` Removed ${res.removed} saved verdicts.` : ' Could not clear the cache.';
+}
+
 $('save').addEventListener('click', save);
+$('clearCache').addEventListener('click', clearCache);
 load();

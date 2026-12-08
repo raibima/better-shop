@@ -102,8 +102,7 @@ cd backend && npm test && npm run typecheck     # judges, validation, handler (w
 cd extension && npm install && npm test         # card extraction (jsdom)
 
 # End-to-end: real Chromium with the extension and a fake Shopee page.
-# Needs Playwright and the backend in keyword mode on port 3000.
-(cd backend && JUDGE_PROVIDER=keyword npm run dev) &
+# Needs Playwright and `npm install` in backend/. The test starts the backend (keyword mode, port 3000) by itself.
 node extension/test/e2e.cjs
 ```
 
@@ -137,4 +136,7 @@ Limits: max 60 items for each request, title max 300 characters, details max 500
   The extraction was checked on the live search page on 2026-12-08 (35 cards read from `?keyword=laptop`).
 - **Cost and speed.** The backend makes one model call for each product card (Jev reads one state as one input).
   A page of 60 results is 60 calls, run in parallel (10 at a time by default).
-- **No cache on the backend.** The extension keeps verdicts for the current query in memory only.
+- **Cache in the extension only.** The extension saves verdicts in `chrome.storage.local` for 7 days
+  (key: search query + item ID, max 5,000 entries; the oldest go first). It sends only the items with no saved
+  verdict to the backend. Failed verdicts are not saved. To clear the cache, use **Clear cache** on the settings page.
+  The backend has no cache.

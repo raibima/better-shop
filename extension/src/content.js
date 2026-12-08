@@ -82,6 +82,23 @@
     for (const { id } of batch) pending.add(id);
     updateBadge();
     try {
+      // 1. Apply the cached verdicts at once.
+      const hit = await chrome.runtime.sendMessage({
+        type: 'bettershop:lookup',
+        query,
+        ids: batch.map((c) => c.id),
+      });
+      if (query !== currentQuery) return;
+      if (hit && hit.ok && hit.verdicts.length > 0) {
+        for (const v of hit.verdicts) {
+          verdicts.set(v.id, v);
+          pending.delete(v.id);
+        }
+        scan(false);
+        batch = batch.filter((c) => !verdicts.has(c.id));
+        if (batch.length === 0) return;
+      }
+      // 2. Ask the backend about the rest.
       const res = await chrome.runtime.sendMessage({
         type: 'bettershop:judge',
         query,

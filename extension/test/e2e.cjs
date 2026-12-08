@@ -1,14 +1,43 @@
 // End-to-end test: loads the unpacked extension in Chromium, serves a fake Shopee
 // search page, and checks that the extension dims the not-relevant results.
-// Needs: Playwright, and the backend running with JUDGE_PROVIDER=keyword on port 3000:
-//   (cd ../backend && JUDGE_PROVIDER=keyword npm run dev) &
+// It starts the backend (offline keyword judge) on port 3000 by itself.
+// Needs: Playwright, and `npm install` in ../backend.
 //   node test/e2e.cjs
 const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+function startBackend() {
+  const proc = spawn('npm', ['run', 'dev'], {
+    cwd: path.resolve(__dirname, '../../backend'),
+    env: { ...process.env, JUDGE_PROVIDER: 'keyword', PORT: '3000' },
+    detached: true,
+    stdio: 'ignore',
+  });
+  return proc;
+}
+
+function stopBackend(proc) {
+  try {
+    process.kill(-proc.pid); // The whole process group (npm and the server).
+  } catch {}
+}
+
+async function waitForBackend(up) {
+  for (let i = 0; i < 50; i++) {
+    const ok = await fetch('http://localhost:3000/api/health').then((r) => r.ok, () => false);
+    if (ok === up) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`Backend did not ${up ? 'start' : 'stop'}`);
+}
+
+let backend;
 (async () => {
+  backend = startBackend();
+  await waitForBackend(true);
   const extDir = path.resolve(__dirname, '..');
   const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bettershop-'));
   const context = await chromium.launchPersistentContext(userDir, {
@@ -78,12 +107,23 @@ const path = require('node:path');
   console.log({ dimmedAfterRerender, badge2, dimmedPage2 });
   ok = ok && badge2 === 'BetterShop: 1 of 2 not relevant' && dimmedPage2 === 1;
 
+  // Cache: stop the backend and load the first page again. The verdicts must come from the cache.
+  stopBackend(backend);
+  await waitForBackend(false);
+  await page.goto('https://shopee.co.id/search?keyword=Laptop');
+  await page.waitForFunction(() => document.querySelectorAll('[data-bettershop]').length === 4, null, { timeout: 15000 });
+  const dimmedFromCache = await page.$$eval('[data-bettershop-action="dim"]', (els) => els.length);
+  console.log({ dimmedFromCache });
+  ok = ok && dimmedFromCache === 2;
+
   await page.screenshot({ path: path.join(os.tmpdir(), 'bettershop-e2e.png') });
 
   await context.close();
+  stopBackend(backend);
   console.log(ok ? 'E2E PASS' : 'E2E FAIL');
   process.exit(ok ? 0 : 1);
 })().catch((e) => {
+  if (backend) stopBackend(backend);
   console.error(e);
   process.exit(1);
 });
