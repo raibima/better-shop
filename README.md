@@ -130,7 +130,7 @@ Limits: max 60 items for each request, title max 300 characters, details max 500
 - **Shopee page structure.** Shopee changes its HTML often and uses generated class names. The extension
   finds cards by their product link pattern (`-i.<shop>.<item>` or `/product/<shop>/<item>`), not by
   class names. If Shopee changes the link pattern, update `extension/src/extract.js`.
-  The selectors are tested on a copy of the Shopee structure, not on the live site (the live search page needs a login).
+  The extraction was checked on the live search page on 2026-12-08 (35 cards read from `?keyword=laptop`).
 - **Cost and speed.** The backend makes one model call for each product card (Jev reads one state as one input).
   A page of 60 results is 60 calls, run in parallel (10 at a time by default).
 - **No cache on the backend.** The extension keeps verdicts for the current query in memory only.

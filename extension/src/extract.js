@@ -4,6 +4,8 @@
 (function (root) {
   // Product URLs look like "/Some-Product-Name-i.123456.7890123" or "/product/123456/7890123".
   const PRODUCT_HREF = /-i\.(\d+)\.(\d+)|\/product\/(\d+)\/(\d+)/;
+  // Card lines with no value for the model: "Rp", bare numbers, discounts, ratings, "Ad", "Produk Serupa".
+  const NOISE = /^(?:Rp|Ad|Iklan|Produk Serupa|Find Similar|[-+]?[\d.,]+%?)$/i;
   const PRICE = /Rp\s?[\d.,]+(?:\s?[-–]\s?(?:Rp\s?)?[\d.,]+)?/i;
 
   /** The search query from a Shopee URL, or "" when the page is not a search page. */
@@ -55,30 +57,38 @@
     const nameEl = card.querySelector('[data-sqe="name"]');
     let title = nameEl ? textLines(nameEl)[0] || '' : '';
     if (!title) {
-      // Use the longest line that is not a price or a short label.
-      title = lines.filter((l) => !PRICE.test(l)).sort((a, b) => b.length - a.length)[0] || '';
+      // On Shopee, the product image alt text is the full product title.
+      const img = card.querySelector('img[alt]');
+      const alt = img ? img.getAttribute('alt').replace(/\s+/g, ' ').trim() : '';
+      if (alt.length >= 8) title = alt;
     }
     if (!title) {
-      const img = card.querySelector('img[alt]');
-      title = img ? img.getAttribute('alt').trim() : '';
+      // Use the longest line that is not a price.
+      title = lines.filter((l) => !PRICE.test(l)).sort((a, b) => b.length - a.length)[0] || '';
     }
     if (!title) return null;
 
+    // Shopee shows "Rp" and the number on different lines. Join them, then take the first price.
     const priceMatch = PRICE.exec(lines.join(' '));
     const price = priceMatch ? priceMatch[0] : '';
     const details = lines
-      .filter((l) => l !== title && !PRICE.test(l) && !/^Rp$/i.test(l) && !(price && price.includes(l)))
+      .filter((l) => l !== title && !NOISE.test(l) && !PRICE.test(l) && !(price && price.includes(l)))
       .join(' | ')
       .slice(0, 500);
 
     return { id, title: title.slice(0, 300), price: price || undefined, details: details || undefined };
   }
 
-  /** Find all product cards in a document or element. Returns [{ id, card, item }]. */
+  /**
+   * Find all product cards in a document or element. Returns [{ id, card, item }].
+   * When the main result grid exists, only its cards are used (not the shop banners above it).
+   */
   function findCards(scope) {
     const seen = new Set();
     const out = [];
-    for (const link of scope.querySelectorAll('a[href]')) {
+    const grid = 'li.shopee-search-item-result__item a[href]';
+    const links = scope.querySelector(grid) ? scope.querySelectorAll(grid) : scope.querySelectorAll('a[href]');
+    for (const link of links) {
       const id = itemIdFromHref(link.getAttribute('href'));
       if (!id || seen.has(id)) continue;
       const card = cardFor(link);
