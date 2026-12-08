@@ -1,0 +1,12 @@
+{
+  "name": "better-shop-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension (Manifest V3). Load this folder as an unpacked extension. npm is only for tests.",
+  "scripts": {
+    "test": "node --test test/*.test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0"
+  }
+}
