@@ -1,15 +1,15 @@
-.bettershop-dim {
+[data-bettershop-action='dim'] {
   opacity: 0.25 !important;
   filter: grayscale(1) !important;
   transition: opacity 0.2s;
 }
-.bettershop-dim:hover {
+[data-bettershop-action='dim']:hover {
   opacity: 0.8 !important;
 }
-.bettershop-hide {
+[data-bettershop-action='hide'] {
   display: none !important;
 }
-.bettershop-pending {
+[data-bettershop-action='pending'] {
   outline: 1px dashed rgba(238, 77, 45, 0.4);
 }
 #bettershop-badge {

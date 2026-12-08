@@ -7,6 +7,9 @@
   const BATCH_SIZE = 30;
   const DEBOUNCE_MS = 600;
   const STATE_ATTR = 'data-bettershop';
+  // "dim", "hide" or "pending". The CSS uses this attribute, not a class, because
+  // Shopee (React) can write the card's className again and remove our classes.
+  const ACTION_ATTR = 'data-bettershop-action';
 
   let settings = { enabled: true, mode: 'dim' };
   let currentQuery = '';
@@ -23,23 +26,30 @@
 
   function applyVerdict(card, id) {
     const v = verdicts.get(id);
-    card.classList.remove('bettershop-dim', 'bettershop-hide', 'bettershop-pending');
+    let action = '';
     if (!v) {
-      if (pending.has(id)) card.classList.add('bettershop-pending');
-      return;
+      if (pending.has(id)) action = 'pending';
+      card.removeAttribute(STATE_ATTR);
+    } else {
+      card.setAttribute(STATE_ATTR, v.relevant ? 'relevant' : 'irrelevant');
+      if (v.probability !== null && v.probability !== undefined) {
+        card.title = `BetterShop: ${Math.round(v.probability * 100)}% relevant`;
+      }
+      if (!v.relevant && !showAll && settings.enabled) action = settings.mode === 'hide' ? 'hide' : 'dim';
     }
-    card.setAttribute(STATE_ATTR, v.relevant ? 'relevant' : 'irrelevant');
-    if (v.probability !== null && v.probability !== undefined) {
-      card.title = `BetterShop: ${Math.round(v.probability * 100)}% relevant`;
-    }
-    if (!v.relevant && !showAll && settings.enabled) {
-      card.classList.add(settings.mode === 'hide' ? 'bettershop-hide' : 'bettershop-dim');
+    if (action) {
+      if (card.getAttribute(ACTION_ATTR) !== action) card.setAttribute(ACTION_ATTR, action);
+    } else {
+      card.removeAttribute(ACTION_ATTR);
     }
   }
 
   function setText(el, text) {
     if (el.textContent !== text) el.textContent = text;
   }
+
+  /** IDs of the cards on the page now (Shopee shows one result page at a time). */
+  let pageIds = [];
 
   function updateBadge() {
     let badge = document.getElementById('bettershop-badge');
@@ -57,9 +67,13 @@
       });
       document.body.appendChild(badge);
     }
-    const judged = verdicts.size;
-    const filtered = [...verdicts.values()].filter((v) => !v.relevant).length;
-    const status = pending.size > 0 ? ` (checking ${pending.size}...)` : '';
+    // Count only the cards on this page. Verdicts from other result pages stay in
+    // the cache, but they must not change the count.
+    const onPage = pageIds.map((id) => verdicts.get(id)).filter(Boolean);
+    const judged = onPage.length;
+    const filtered = onPage.filter((v) => !v.relevant).length;
+    const waiting = pageIds.filter((id) => pending.has(id)).length;
+    const status = waiting > 0 ? ` (checking ${waiting}...)` : '';
     setText(badge.querySelector('span'), `BetterShop: ${filtered} of ${judged} not relevant${status}`);
     setText(badge.querySelector('button'), showAll ? 'Filter' : 'Show all');
   }
@@ -100,11 +114,13 @@
       showAll = false;
     }
     if (!currentQuery) {
+      pageIds = [];
       updateBadge();
       return;
     }
 
     const cards = findCards(document);
+    pageIds = cards.map((c) => c.id);
     const fresh = [];
     for (const c of cards) {
       applyVerdict(c.card, c.id);
