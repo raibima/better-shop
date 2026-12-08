@@ -21,6 +21,17 @@ const path = require('node:path');
     route.fulfill({ status: 200, contentType: 'text/html', body: fixture }),
   );
 
+  // Point the extension at the local backend.
+  let [worker] = context.serviceWorkers();
+  if (!worker) worker = await context.waitForEvent('serviceworker');
+  // Wait for onInstalled to write the defaults first, so it does not overwrite our value.
+  await worker.evaluate(async () => {
+    for (let i = 0; i < 50 && !(await chrome.storage.sync.get('backendUrl')).backendUrl; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await chrome.storage.sync.set({ backendUrl: 'http://localhost:3000' });
+  });
+
   const page = await context.newPage();
   page.on('console', (m) => m.text().includes('BetterShop') && console.log('page:', m.text()));
   await page.goto('https://shopee.co.id/search?keyword=laptop');

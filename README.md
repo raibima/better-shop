@@ -52,7 +52,7 @@ shopee.co.id search page
    - `RELEVANCE_THRESHOLD` (default `0.5`)
    - `JUDGE_CONCURRENCY` (default `10`)
    - `JUDGE_PROVIDER` (`decision` by default; `keyword` is an offline judge for tests)
-6. Open `https://<your-project>.vercel.app/api/health`. It must show `{"ok":true,"judge":"typesafe-ai/jev"}`.
+6. Open `https://<your-project>.vercel.app/api/health` (production: `https://better-shop.vercel.app/api/health`). It must show `{"ok":true,"judge":"typesafe-ai/jev"}`.
 
 With the Vercel CLI, you can do the same:
 
@@ -69,7 +69,7 @@ vercel deploy --prod
 2. Turn on **Developer mode** (top right).
 3. Select **Load unpacked** and select the `extension/` folder.
 4. Select the BetterShop icon in the toolbar. The settings page opens.
-5. Set **Backend URL** to your Vercel URL, for example `https://<your-project>.vercel.app`. Select **Save**.
+5. The default **Backend URL** is `https://better-shop.vercel.app` (the production deployment). To use a different backend, change it and select **Save**.
    (For a custom domain, Chrome asks for access to that domain. Select **Allow**.)
 6. Go to `https://shopee.co.id/search?keyword=laptop`. Shopee may ask you to log in first.
    After a short time, the not-relevant results are dimmed. The badge at the bottom right shows the count.
@@ -93,7 +93,7 @@ curl -X POST http://localhost:3000/api/judge -H 'content-type: application/json'
   -d '{"query":"laptop","items":[{"id":"1","title":"Laptop ASUS Vivobook 14"},{"id":"2","title":"Stiker keyboard"}]}'
 ```
 
-The extension default backend URL is `http://localhost:3000`, so a local backend works with no change to the settings.
+To use a local backend, set **Backend URL** to `http://localhost:3000` on the extension settings page.
 
 ## Tests
 
@@ -124,6 +124,10 @@ Response:
 Limits: max 60 items for each request, title max 300 characters, details max 500 characters.
 
 ## Known limits of this POC
+
+- **Use the production domain.** Vercel deployment protection blocks preview URLs and team URLs
+  (`*-raibima-putras-projects.vercel.app`) for the extension. `https://better-shop.vercel.app` is not blocked.
+- **AI Gateway credit.** The AI Gateway free tier cannot use Jev. Add credit in Vercel > AI Gateway.
 
 - **No auth.** Anyone who knows the backend URL can call it and use your AI Gateway credits.
   Before you share the URL, add auth or rate limits (for example, Vercel Firewall rate limits).

@@ -2,8 +2,8 @@
 // The API key is NOT here. The key stays in the backend (Vercel env vars).
 globalThis.BETTERSHOP_DEFAULTS = Object.freeze({
   enabled: true,
-  // Your deployed backend, for example "https://better-shop.vercel.app".
-  backendUrl: 'http://localhost:3000',
+  // The deployed backend. Use "http://localhost:3000" for a local backend.
+  backendUrl: 'https://better-shop.vercel.app',
   // "dim" makes not-relevant results faded. "hide" removes them from view.
   mode: 'dim',
 });
