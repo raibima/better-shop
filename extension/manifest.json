@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "BetterShop: Shopee result filter (POC)",
+  "version": "0.1.0",
+  "description": "Hides or dims Shopee search results that an AI model judges not relevant to your search.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://*.vercel.app/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://shopee.co.id/*"],
+      "js": ["src/extract.js", "src/content.js"],
+      "css": ["src/content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "src/options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "BetterShop settings"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

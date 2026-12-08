@@ -1,0 +1,38 @@
+.bettershop-dim {
+  opacity: 0.25 !important;
+  filter: grayscale(1) !important;
+  transition: opacity 0.2s;
+}
+.bettershop-dim:hover {
+  opacity: 0.8 !important;
+}
+.bettershop-hide {
+  display: none !important;
+}
+.bettershop-pending {
+  outline: 1px dashed rgba(238, 77, 45, 0.4);
+}
+#bettershop-badge {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #222;
+  color: #fff;
+  font: 13px/1.4 system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#bettershop-badge button {
+  font: inherit;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+  background: #ee4d2d;
+  color: #fff;
+}

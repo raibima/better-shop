@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+  <head><meta charset="utf-8" /><title>Fixture: Shopee search for laptop</title></head>
+  <body>
+    <!-- A small copy of the Shopee search result structure. Class names are not used by the extension. -->
+    <ul class="row shopee-search-item-result__items" id="results">
+      <li class="col-xs-2-4 shopee-search-item-result__item" data-sqe="item">
+        <a class="contents" href="/Laptop-ASUS-Vivobook-14-Intel-i5-i.111.1001">
+          <img alt="Laptop ASUS Vivobook 14 Intel i5 RAM 8GB" src="data:," />
+          <div class="line-clamp-2">Laptop ASUS Vivobook 14 Intel i5 RAM 8GB</div>
+          <div><span>Rp</span><span>7.499.000</span></div>
+          <div>10RB+ terjual</div><div>Jakarta Barat</div>
+        </a>
+      </li>
+      <li class="col-xs-2-4 shopee-search-item-result__item" data-sqe="item">
+        <a class="contents" href="/Stiker-Keyboard-i.222.2002">
+          <div class="line-clamp-2">Stiker Keyboard Huruf Arab</div>
+          <div>Rp15.000</div><div>Bandung</div>
+        </a>
+      </li>
+      <li class="col-xs-2-4 shopee-search-item-result__item" data-sqe="item">
+        <a class="contents" href="/product/333/3003">
+          <div data-sqe="name">Lenovo IdeaPad Slim 3 laptop 15 inch</div>
+          <div>Rp6.200.000 - Rp6.900.000</div>
+        </a>
+      </li>
+    </ul>
+    <script>
+      // Act like infinite scroll: add one more card later, the way the Shopee app does.
+      setTimeout(() => {
+        const li = document.createElement('li');
+        li.className = 'shopee-search-item-result__item';
+        li.innerHTML = '<a href="/Tas-Ransel-Pria-i.444.4004"><div>Tas Ransel Pria Anti Air</div><div>Rp99.000</div></a>';
+        document.getElementById('results').appendChild(li);
+      }, 1500);
+    </script>
+  </body>
+</html>
