@@ -1,5 +1,5 @@
 import { createJudgeFromEnv } from './judges/index.js';
-import { parseJudgeRequest, ValidationError } from './validate.js';
+import { LIMITS, parseJudgeRequest, ValidationError } from './validate.js';
 import type { RelevanceJudge } from './types.js';
 
 const CORS_HEADERS = {
@@ -19,9 +19,18 @@ export function handleOptions(): Response {
 
 /** POST /api/judge. Body: { query, items }. Response: { model, verdicts }. */
 export async function handleJudge(request: Request, judge: RelevanceJudge = createJudgeFromEnv()): Promise<Response> {
+  const contentType = request.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().startsWith('application/json')) {
+    return json({ error: 'Content-Type must be application/json.' }, 415);
+  }
+  const declaredLength = Number(request.headers.get('content-length') ?? 0);
+  if (declaredLength > LIMITS.maxBodyBytes) return json({ error: 'Body is too large.' }, 413);
+  const text = await request.text();
+  if (Buffer.byteLength(text) > LIMITS.maxBodyBytes) return json({ error: 'Body is too large.' }, 413);
+
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(text);
   } catch {
     return json({ error: 'Body must be valid JSON.' }, 400);
   }
